@@ -1,0 +1,95 @@
+# docker-compose.yml - Pax Romana Full Stack
+# Usage: docker-compose up -d
+
+version: '3.8'
+
+services:
+  # ============================================
+  # CEO Agent - The main AI agent
+  # ============================================
+  ceo:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.agent
+    container_name: pax-ceo
+    image: pax-romana/agent:latest
+    env_file: ../env.list
+    environment:
+      - AGENT_ROLE=ceo
+      - AGENT_NAME=ceo-1
+      - AGENT_YOLO=true
+      - PAX_ROMANA_MODE=production
+    volumes:
+      - ../shared:/workspace/pax-romana/shared:ro
+      - ../ceo/memory:/agent/memory
+      - ../agents:/workspace/pax-romana/agents
+      - ../council:/workspace/pax-romana/council
+      - ../autoresearch:/workspace/pax-romana/autoresearch
+      - /var/run/docker.sock:/var/run/docker.sock
+    labels:
+      - pax.ceo=true
+      - pax.managed=true
+      - traefik.enable=true
+      - traefik.http.routers.ceo.rule=Host(`${TRAEFIK_DOMAIN}`)
+      - traefik.http.services.ceo.loadbalancer.server.port=58252
+    networks:
+      - pax-network
+    restart: unless-stopped
+    mem_limit: 4g
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "claude", "--health"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+    ports:
+      - "58252:58252"
+
+  # ============================================
+  # Traefik Reverse Proxy
+  # ============================================
+  traefik:
+    image: traefik:v2.11
+    container_name: pax-traefik
+    env_file: ../env.list
+    environment:
+      - TRAEFIK_DOMAIN=${TRAEFIK_DOMAIN:-localhost}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ../traefik/static:/etc/traefik:ro
+      - ../traefik/dynamic:/etc/traefik/dynamic:ro
+      - ../traefik/letsencrypt:/letsencrypt
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    networks:
+      - pax-network
+    restart: unless-stopped
+    labels:
+      - pax.proxy=true
+
+  # ============================================
+  # Paperclip Web UI (Optional)
+  # ============================================
+  paperclip:
+    image: paperclipai/paperclip:latest
+    container_name: pax-paperclip
+    env_file: ../env.list
+    environment:
+      - ANTHROPIC_AUTH_TOKEN=${ANTHROPIC_AUTH_TOKEN}
+    networks:
+      - pax-network
+    restart: unless-stopped
+    labels:
+      - pax.ui=true
+      - traefik.enable=true
+      - traefik.http.routers.paperclip.rule=Host(`ui.${TRAEFIK_DOMAIN}`)
+      - traefik.http.services.paperclip.loadbalancer.server.port=3100
+    profiles:
+      - ui
+
+networks:
+  pax-network:
+    driver: bridge
+    name: pax-network

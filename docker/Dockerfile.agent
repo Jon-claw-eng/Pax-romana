@@ -1,0 +1,56 @@
+# Dockerfile.agent - Pax Romana Agent Image
+# This builds the base Docker image for all Pax Romana agents
+
+FROM ubuntu:22.04
+
+# Prevent interactive prompts during package installation
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install Node.js for npx-based MCP servers
+RUN apt-get update && apt-get install -y \
+    curl \
+    git \
+    jq \
+    bash \
+    ca-certificates \
+    wget \
+    vim \
+    rsync \
+    nodejs \
+    npm \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g npx
+
+# Create agent user
+RUN useradd -m -s /bin/bash agent
+
+# Create workspace directory
+RUN mkdir -p /workspace && chown -R agent:agent /workspace
+
+# Set working directory
+WORKDIR /workspace
+
+# Copy Claude binary (expected in same directory as Dockerfile)
+COPY claude-code /usr/local/bin/claude
+RUN chmod +x /usr/local/bin/claude && chmod 755 /usr/local/bin/claude
+
+# Copy agent startup script
+COPY start-agent.sh /usr/local/bin/start-agent.sh
+RUN chmod +x /usr/local/bin/start-agent.sh
+
+# Verify Claude installation
+RUN claude --version || echo "Claude binary check"
+
+# Create symbolic link for home directory
+RUN mkdir -p /home/agent && chown -R agent:agent /home/agent
+
+# Switch to agent user
+USER agent
+
+# Default environment variables
+ENV HOME=/home/agent
+ENV USER=agent
+ENV PATH=/usr/local/bin:/usr/bin:/bin:/home/agent/bin
+
+# Default command - interactive claude session
+CMD ["claude"]
